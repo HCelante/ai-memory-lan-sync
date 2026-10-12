@@ -28,7 +28,11 @@ Por isso a config Hermes também é publicada no store:
 
 ```bash
 ./scripts/publish-hermes-to-ai-memory.sh
+# pack + profiles (config.yaml, MEMORY.md, USER.md)
+# ./scripts/publish-hermes-to-ai-memory.sh --no-profiles
 ```
+
+Profiles publicados em `hermes/profiles/<nome>/` (sem `.env` / `auth.json`).
 
 ## Na outra máquina (depois do lan-sync trazer `hermes/*`)
 

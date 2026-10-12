@@ -10,9 +10,19 @@ export PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
 PY="$ROOT/.venv/bin/python"
 [[ -x "$PY" ]] || PY="$(command -v python3)"
 
+INCLUDE_PROFILES=1
+for arg in "$@"; do
+  case "$arg" in
+    --no-profiles) INCLUDE_PROFILES=0 ;;
+  esac
+done
+
 "$PY" - <<PY
 from ai_memory_lan_sync.hermes_memory import publish_hermes_pack_to_memory
-r = publish_hermes_pack_to_memory(base_url=${BASE_URL@Q})
+r = publish_hermes_pack_to_memory(
+    base_url=${BASE_URL@Q},
+    include_profiles=bool($INCLUDE_PROFILES),
+)
 print(r.summary())
 for p in r.written:
     print("  +", p)
