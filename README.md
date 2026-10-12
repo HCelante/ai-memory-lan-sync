@@ -78,15 +78,17 @@ Se o ícone não aparecer no COSMIC/GNOME, confirme suporte a StatusNotifier / A
 
 ## Hermes (mesma config nas outras máquinas)
 
-Pasta portátil: [`agents/hermes/`](agents/hermes/) — MCP + hooks + skill.
-
-Na máquina nova (depois do `install.sh` e com o AI Memory local no ar):
+`~/.hermes` **não** viaja no sync. A config fica em [`agents/hermes/`](agents/hermes/) e também no AI Memory (`default` / `hermes` / `hermes/*`).
 
 ```bash
-./scripts/apply-hermes-ai-memory.sh
+# Máquina A — publica no store (depois o lan-sync leva)
+./scripts/publish-hermes-to-ai-memory.sh
+
+# Máquina B — após sync copiar as páginas hermes/*
+./scripts/apply-hermes-from-ai-memory.sh
 ```
 
-Ou pelo painel: seção **Hermes / AI Memory** → **Aplicar no Hermes**.
+Painel: **Publicar no AI Memory** / **Baixar do AI Memory e aplicar**.
 
 Detalhes: [`agents/hermes/README.md`](agents/hermes/README.md).
 

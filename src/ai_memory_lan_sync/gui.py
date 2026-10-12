@@ -183,10 +183,16 @@ class SyncPanel:
 
         hermes_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         body.pack_start(hermes_actions, False, False, 0)
-        self.hermes_apply_btn = Gtk.Button(label="Aplicar no Hermes")
+        self.hermes_publish_btn = Gtk.Button(label="Publicar no AI Memory")
+        self.hermes_publish_btn.connect("clicked", self._on_hermes_publish)
+        hermes_actions.pack_start(self.hermes_publish_btn, False, False, 0)
+        self.hermes_from_mem_btn = Gtk.Button(label="Baixar do AI Memory e aplicar")
+        self.hermes_from_mem_btn.connect("clicked", self._on_hermes_from_memory)
+        hermes_actions.pack_start(self.hermes_from_mem_btn, False, False, 0)
+        self.hermes_apply_btn = Gtk.Button(label="Aplicar local → ~/.hermes")
         self.hermes_apply_btn.connect("clicked", self._on_hermes_apply)
         hermes_actions.pack_start(self.hermes_apply_btn, False, False, 0)
-        self.hermes_refresh_btn = Gtk.Button(label="Status Hermes")
+        self.hermes_refresh_btn = Gtk.Button(label="Status")
         self.hermes_refresh_btn.connect("clicked", lambda *_: self.refresh_hermes_status())
         hermes_actions.pack_start(self.hermes_refresh_btn, False, False, 0)
 
@@ -445,6 +451,78 @@ class SyncPanel:
 
     def _after_hermes_apply(self, msg: str) -> bool:
         self.hermes_apply_btn.set_sensitive(True)
+        self.refresh_hermes_status()
+        self._set_toast(msg + " — reinicie a sessão do Hermes")
+        return False
+
+    def _on_hermes_publish(self, *_args) -> None:
+        try:
+            cfg = self.build_config_from_form()
+        except Exception as exc:  # noqa: BLE001
+            self._set_toast(str(exc))
+            return
+        self.hermes_publish_btn.set_sensitive(False)
+        self._set_toast("Publicando Hermes no AI Memory…")
+
+        def worker() -> None:
+            try:
+                from .hermes_memory import publish_hermes_pack_to_memory
+
+                r = publish_hermes_pack_to_memory(
+                    base_url=cfg.local.base_url,
+                    auth_token=cfg.local.auth_token,
+                )
+                msg = r.summary()
+                if r.errors:
+                    msg += " | " + "; ".join(r.errors[:3])
+            except Exception as exc:  # noqa: BLE001
+                msg = f"erro publicar: {exc}"
+                log.exception("hermes publish failed")
+            self._GLib.idle_add(self._after_hermes_publish, msg)
+
+        threading.Thread(target=worker, name="hermes-publish", daemon=True).start()
+
+    def _after_hermes_publish(self, msg: str) -> bool:
+        self.hermes_publish_btn.set_sensitive(True)
+        self._set_toast(msg + " — outra máquina: sync + Baixar do AI Memory")
+        return False
+
+    def _on_hermes_from_memory(self, *_args) -> None:
+        try:
+            cfg = self.build_config_from_form()
+        except Exception as exc:  # noqa: BLE001
+            self._set_toast(str(exc))
+            return
+        self.hermes_from_mem_btn.set_sensitive(False)
+        self._set_toast("Baixando Hermes do AI Memory…")
+        url = self.hermes_url_entry.get_text().strip() or (cfg.local.base_url + "/mcp")
+        include_profiles = self.hermes_profiles_check.get_active()
+        include_hooks = self.hermes_hooks_check.get_active()
+
+        def worker() -> None:
+            try:
+                from .hermes_memory import apply_hermes_from_memory
+
+                pull, applied = apply_hermes_from_memory(
+                    base_url=cfg.local.base_url,
+                    auth_token=cfg.local.auth_token,
+                    mcp_url=url,
+                    include_profiles=include_profiles,
+                    include_hooks=include_hooks,
+                )
+                if applied is None:
+                    msg = "falha: " + ("; ".join(pull.errors) or pull.summary())
+                else:
+                    msg = f"pull={pull.summary()} apply={applied.summary()}"
+            except Exception as exc:  # noqa: BLE001
+                msg = f"erro baixar/aplicar: {exc}"
+                log.exception("hermes from memory failed")
+            self._GLib.idle_add(self._after_hermes_from_memory, msg)
+
+        threading.Thread(target=worker, name="hermes-from-mem", daemon=True).start()
+
+    def _after_hermes_from_memory(self, msg: str) -> bool:
+        self.hermes_from_mem_btn.set_sensitive(True)
         self.refresh_hermes_status()
         self._set_toast(msg + " — reinicie a sessão do Hermes")
         return False

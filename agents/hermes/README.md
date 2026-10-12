@@ -11,40 +11,44 @@ usar o mesmo AI Memory em qualquer máquina da LAN.
 | `hooks.yaml` | Hooks `pre_tool_call` / `post_tool_call` no host |
 | `SKILL.md` | Skill Hermes `note-taking/ai-memory` |
 
-## Aplicar nesta máquina
+## Por que a outra máquina “não acha o .hermes”
+
+`~/.hermes` é **só disco local**. O lan-sync copia páginas do AI Memory, não a pasta home.
+Por isso a config Hermes também é publicada no store:
+
+- workspace `default` / project `hermes` / paths `hermes/*`
+
+## Aplicar nesta máquina (a partir do repo)
 
 ```bash
-# a partir da raiz do repo
 ./scripts/apply-hermes-ai-memory.sh
 ```
 
-O script:
-
-1. Faz backup timestampado de `~/.hermes/config.yaml`
-2. Merge de `mcp_servers.ai-memory` no config raiz **e** em todos os `profiles/*/config.yaml`
-3. Merge dos hooks (sem apagar outros hooks)
-4. Instala/atualiza `~/.hermes/skills/note-taking/ai-memory/SKILL.md`
-
-Opções:
+## Publicar no AI Memory (máquina que define a config)
 
 ```bash
-./scripts/apply-hermes-ai-memory.sh --url http://127.0.0.1:49374/mcp
-./scripts/apply-hermes-ai-memory.sh --no-hooks          # só MCP + skill
-./scripts/apply-hermes-ai-memory.sh --no-profiles       # só ~/.hermes/config.yaml
-./scripts/apply-hermes-ai-memory.sh --dry-run
+./scripts/publish-hermes-to-ai-memory.sh
 ```
 
-Também pelo painel gráfico: seção **Hermes / AI Memory** → **Aplicar no Hermes**.
+## Na outra máquina (depois do lan-sync trazer `hermes/*`)
+
+```bash
+./scripts/apply-hermes-from-ai-memory.sh
+```
+
+Painel gráfico: **Publicar no AI Memory** / **Baixar do AI Memory e aplicar**.
 
 ## Fluxo entre duas máquinas
 
 ```
-Máquina A (serve)          Máquina B (puxa)
-AI Memory :49374  ──LAN──►  lan-sync 1/min
-Hermes → localhost:49374   Hermes → localhost:49374
+Máquina A                         Máquina B
+edita agents/hermes/
+publish → AI Memory (hermes/*)
+AI Memory LAN ◄──── lan-sync ────► AI Memory local
+                                  apply-hermes-from-ai-memory
+                                  ~/.hermes atualizado
+Hermes → localhost:49374          Hermes → localhost:49374
 ```
-
-Cada Hermes aponta para o **AI Memory local**. O sync replica páginas; não aponte o Hermes diretamente para o IP da outra máquina (a menos que queira um único servidor sem cópia local).
 
 ## Verificar
 
