@@ -51,5 +51,8 @@ echo
 echo "Pronto. Logs: journalctl --user -u ai-memory-lan-sync -f"
 echo "Config: $CFG_DIR/config.toml"
 echo
+echo "Hermes (MCP + skill compartilháveis):"
+echo "  $ROOT/scripts/apply-hermes-ai-memory.sh"
+echo
 echo "Na máquina REMOTA, exponha o Docker na LAN (uma vez):"
 echo "  $ROOT/scripts/expose-ai-memory-lan.sh"

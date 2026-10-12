@@ -1,0 +1,13 @@
+# Bloco portátil para ~/.hermes/config.yaml (e profiles/*/config.yaml)
+# Aplique com: ./scripts/apply-hermes-ai-memory.sh
+#
+# Em cada máquina o Hermes aponta para o AI Memory LOCAL.
+# O lan-sync traz o conteúdo remoto → local; o agente lê o local.
+
+mcp_servers:
+  ai-memory:
+    enabled: true
+    url: http://127.0.0.1:49374/mcp
+    # Se o servidor exigir auth:
+    # headers:
+    #   Authorization: "Bearer SEU_TOKEN"

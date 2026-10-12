@@ -76,6 +76,20 @@ Abrir o painel na inicialização:
 
 Se o ícone não aparecer no COSMIC/GNOME, confirme suporte a StatusNotifier / AppIndicator.
 
+## Hermes (mesma config nas outras máquinas)
+
+Pasta portátil: [`agents/hermes/`](agents/hermes/) — MCP + hooks + skill.
+
+Na máquina nova (depois do `install.sh` e com o AI Memory local no ar):
+
+```bash
+./scripts/apply-hermes-ai-memory.sh
+```
+
+Ou pelo painel: seção **Hermes / AI Memory** → **Aplicar no Hermes**.
+
+Detalhes: [`agents/hermes/README.md`](agents/hermes/README.md).
+
 ## Política de merge
 
 | Situação | Comportamento |
@@ -96,8 +110,10 @@ journalctl --user -u ai-memory-lan-sync -f
 
 ```
 src/ai_memory_lan_sync/   # app
+agents/hermes/            # MCP + hooks + skill portáveis
 assets/icon*.png          # ícone do tray
 scripts/install.sh
+scripts/apply-hermes-ai-memory.sh
 scripts/expose-ai-memory-lan.sh
 systemd/ai-memory-lan-sync.service
 config.example.toml

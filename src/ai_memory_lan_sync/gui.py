@@ -36,7 +36,7 @@ class SyncPanel:
         self._syncing = False
 
         self.window = Gtk.Window(title="AI Memory LAN Sync")
-        self.window.set_default_size(520, 560)
+        self.window.set_default_size(540, 720)
         self.window.set_border_width(0)
         self.window.connect("delete-event", self._on_delete)
 
@@ -154,6 +154,46 @@ class SyncPanel:
         quit_btn.connect("clicked", lambda *_: self._on_quit())
         actions.pack_end(quit_btn, False, False, 0)
 
+        # Hermes
+        body.pack_start(self._section_label("Hermes / AI Memory"), False, False, 0)
+        hermes_help = Gtk.Label(
+            label="Mesma config MCP+hooks+skill nas outras máquinas (agents/hermes/)",
+            xalign=0,
+        )
+        hermes_help.set_opacity(0.75)
+        hermes_help.set_line_wrap(True)
+        body.pack_start(hermes_help, False, False, 0)
+
+        hermes_grid = Gtk.Grid(column_spacing=10, row_spacing=8)
+        body.pack_start(hermes_grid, False, False, 0)
+        hermes_grid.attach(Gtk.Label(label="MCP URL", xalign=0), 0, 0, 1, 1)
+        self.hermes_url_entry = Gtk.Entry()
+        self.hermes_url_entry.set_placeholder_text("http://127.0.0.1:49374/mcp")
+        self.hermes_url_entry.set_hexpand(True)
+        hermes_grid.attach(self.hermes_url_entry, 1, 0, 1, 1)
+
+        hermes_opts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        body.pack_start(hermes_opts, False, False, 0)
+        self.hermes_profiles_check = Gtk.CheckButton(label="Aplicar em todos os profiles")
+        self.hermes_profiles_check.set_active(True)
+        self.hermes_hooks_check = Gtk.CheckButton(label="Incluir hooks")
+        self.hermes_hooks_check.set_active(True)
+        hermes_opts.pack_start(self.hermes_profiles_check, False, False, 0)
+        hermes_opts.pack_start(self.hermes_hooks_check, False, False, 0)
+
+        hermes_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        body.pack_start(hermes_actions, False, False, 0)
+        self.hermes_apply_btn = Gtk.Button(label="Aplicar no Hermes")
+        self.hermes_apply_btn.connect("clicked", self._on_hermes_apply)
+        hermes_actions.pack_start(self.hermes_apply_btn, False, False, 0)
+        self.hermes_refresh_btn = Gtk.Button(label="Status Hermes")
+        self.hermes_refresh_btn.connect("clicked", lambda *_: self.refresh_hermes_status())
+        hermes_actions.pack_start(self.hermes_refresh_btn, False, False, 0)
+
+        self.hermes_status = Gtk.Label(label="Hermes: —", xalign=0)
+        self.hermes_status.set_line_wrap(True)
+        body.pack_start(self.hermes_status, False, False, 0)
+
         # Status
         body.pack_start(self._section_label("Status"), False, False, 0)
         self.status_remote = Gtk.Label(label="Remoto: —", xalign=0)
@@ -179,6 +219,7 @@ class SyncPanel:
 
         self.load_from_config(engine.config)
         self.refresh_status(engine.last_stats)
+        self.refresh_hermes_status()
 
         # Realiza widgets uma vez (Wayland/COSMIC) e esconde até o clique no tray
         self.window.show_all()
@@ -199,6 +240,8 @@ class SyncPanel:
         self.local_entry.set_text(config.local.base_url)
         self.interval_spin.set_value(config.sync.interval_seconds)
         self.overwrite_check.set_active(config.sync.overwrite_older)
+        mcp = config.local.base_url.rstrip("/") + "/mcp"
+        self.hermes_url_entry.set_text(mcp)
 
     def build_config_from_form(self) -> AppConfig:
         current = self._engine.config
@@ -353,4 +396,55 @@ class SyncPanel:
             self._set_toast("Conexões OK")
         else:
             self._set_toast("Falha em uma ou ambas as conexões")
+        return False
+
+    def refresh_hermes_status(self) -> None:
+        try:
+            from .hermes_apply import read_hermes_ai_memory_status
+
+            st = read_hermes_ai_memory_status()
+        except Exception as exc:  # noqa: BLE001
+            self.hermes_status.set_text(f"Hermes: erro — {exc}")
+            return
+        url = st.get("root_url") or "não configurado"
+        enabled = st.get("root_enabled")
+        skill = "sim" if st.get("skill_installed") else "não"
+        n_prof = len(st.get("profiles") or [])
+        self.hermes_status.set_text(
+            f"Hermes MCP: {url} (enabled={enabled}) | skill={skill} | profiles={n_prof}"
+        )
+
+    def _on_hermes_apply(self, *_args) -> None:
+        url = self.hermes_url_entry.get_text().strip()
+        if not url:
+            self._set_toast("Informe a MCP URL do Hermes")
+            return
+        self.hermes_apply_btn.set_sensitive(False)
+        self._set_toast("Aplicando config no Hermes…")
+
+        include_profiles = self.hermes_profiles_check.get_active()
+        include_hooks = self.hermes_hooks_check.get_active()
+
+        def worker() -> None:
+            try:
+                from .hermes_apply import apply_hermes_ai_memory
+
+                result = apply_hermes_ai_memory(
+                    mcp_url=url,
+                    include_profiles=include_profiles,
+                    include_hooks=include_hooks,
+                    include_skill=True,
+                )
+                msg = result.summary()
+            except Exception as exc:  # noqa: BLE001
+                msg = f"erro Hermes: {exc}"
+                log.exception("hermes apply failed")
+            self._GLib.idle_add(self._after_hermes_apply, msg)
+
+        threading.Thread(target=worker, name="hermes-apply", daemon=True).start()
+
+    def _after_hermes_apply(self, msg: str) -> bool:
+        self.hermes_apply_btn.set_sensitive(True)
+        self.refresh_hermes_status()
+        self._set_toast(msg + " — reinicie a sessão do Hermes")
         return False

@@ -1,0 +1,17 @@
+# Lifecycle hooks do Hermes → ai-memory (capture de tool calls).
+# Merge em ~/.hermes/config.yaml sob a chave `hooks:`.
+# Hermes pode pedir aceite (ou use hooks_auto_accept: true).
+#
+# O comando usa o wrapper do HOST (`ai-memory` no PATH), não o path
+# interno do container (/usr/local/bin + --data-dir /data).
+
+hooks:
+  pre_tool_call:
+    - command: "ai-memory hook --event pre-tool-use --agent hermes --server-url http://127.0.0.1:49374"
+      timeout: 20
+  post_tool_call:
+    - command: "ai-memory hook --event post-tool-use --agent hermes --server-url http://127.0.0.1:49374"
+      timeout: 20
+
+# Opcional — aceitar hooks sem prompt interativo:
+# hooks_auto_accept: true
