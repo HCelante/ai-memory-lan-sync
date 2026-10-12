@@ -509,6 +509,7 @@ class SyncPanel:
                     mcp_url=url,
                     include_profiles=include_profiles,
                     include_hooks=include_hooks,
+                    include_skill_packs=True,
                 )
                 if applied is None:
                     msg = "falha: " + ("; ".join(pull.errors) or pull.summary())

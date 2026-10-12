@@ -34,6 +34,10 @@ Por isso a config Hermes também é publicada no store:
 
 Profiles publicados em `hermes/profiles/<nome>/` (sem `.env` / `auth.json`).
 
+Skill-packs (`~/.hermes/skill-packs`) → `hermes/skill-packs/<profile>/manifest.yaml`
++ conteúdo em `hermes/skill-packs/skills/<nome>/` (recria skills em
+`~/.agents/skills` / `~/.cursor/skills-cursor` e os symlinks).
+
 ## Na outra máquina (depois do lan-sync trazer `hermes/*`)
 
 ```bash

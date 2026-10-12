@@ -78,13 +78,13 @@ Se o ícone não aparecer no COSMIC/GNOME, confirme suporte a StatusNotifier / A
 
 ## Hermes (mesma config nas outras máquinas)
 
-`~/.hermes` **não** viaja no sync. A config fica em [`agents/hermes/`](agents/hermes/) e também no AI Memory (`default` / `hermes` / `hermes/*`).
+`~/.hermes` **não** viaja no sync. A config fica em [`agents/hermes/`](agents/hermes/) e também no AI Memory (`default` / `hermes` / `hermes/*`), incluindo **profiles** e **skill-packs**.
 
 ```bash
-# Máquina A — publica no store (depois o lan-sync leva)
+# Máquina A — publica pack + profiles + skill-packs
 ./scripts/publish-hermes-to-ai-memory.sh
 
-# Máquina B — após sync copiar as páginas hermes/*
+# Máquina B — após sync
 ./scripts/apply-hermes-from-ai-memory.sh
 ```
 
