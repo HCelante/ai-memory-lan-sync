@@ -148,6 +148,17 @@ def load_config(path: Path | None = None) -> AppConfig:
     )
 
 
+def save_config(config: AppConfig) -> Path:
+    """Persiste o AppConfig no path atual (ou default)."""
+    if tomli_w is None:
+        raise RuntimeError("tomli-w é necessário para salvar a configuração")
+    dest = config.path
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with dest.open("wb") as fh:
+        tomli_w.dump(config.as_dict(), fh)
+    return dest
+
+
 def save_example(dest: Path) -> None:
     example = Path(__file__).resolve().parents[2] / "config.example.toml"
     dest.parent.mkdir(parents=True, exist_ok=True)

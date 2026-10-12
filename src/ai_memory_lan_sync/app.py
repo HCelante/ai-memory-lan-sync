@@ -6,12 +6,10 @@ import os
 import signal
 import sys
 import threading
-import time
 from pathlib import Path
 
 from .config import default_config_path, load_config, save_example
 from .sync import SyncEngine
-from .tray_sni import StatusNotifierTray
 
 log = logging.getLogger(__name__)
 
@@ -46,20 +44,20 @@ def run(argv: list[str] | None = None) -> int:
         prog="ai-memory-lan-sync",
         description="Copia páginas não sobrepostas do AI Memory remoto para o local",
     )
+    parser.add_argument("--config", type=Path, help="Caminho do config.toml")
     parser.add_argument(
-        "--config",
-        type=Path,
-        help="Caminho do config.toml",
+        "--once", action="store_true", help="Executa uma sincronização e sai"
     )
     parser.add_argument(
-        "--once",
-        action="store_true",
-        help="Executa uma sincronização e sai",
+        "--no-tray", action="store_true", help="Não mostra ícone no tray"
     )
     parser.add_argument(
-        "--no-tray",
+        "--no-gui", action="store_true", help="Não cria a interface gráfica"
+    )
+    parser.add_argument(
+        "--show",
         action="store_true",
-        help="Não mostra ícone no tray",
+        help="Abre o painel ao iniciar",
     )
     parser.add_argument(
         "--init-config",
@@ -96,59 +94,145 @@ def run(argv: list[str] | None = None) -> int:
         print(stats.summary())
         return 1 if stats.errors and stats.copied == 0 and stats.updated == 0 else 0
 
+    use_gui = not args.no_gui and not os.environ.get("AI_MEMORY_LAN_SYNC_NO_GUI")
+    use_tray = (
+        config.tray.enabled
+        and not args.no_tray
+        and not os.environ.get("AI_MEMORY_LAN_SYNC_NO_TRAY")
+    )
+
+    if use_gui or use_tray:
+        return _run_with_ui(engine, args, use_gui=use_gui, use_tray=use_tray)
+
+    return _run_headless(engine, args)
+
+
+def _run_headless(engine: SyncEngine, args) -> int:
+    import time
+
     stop = threading.Event()
 
-    def handle_stop(*_args) -> None:
+    def handle_stop(*_a) -> None:
         log.info("encerrando…")
         stop.set()
 
     signal.signal(signal.SIGINT, handle_stop)
     signal.signal(signal.SIGTERM, handle_stop)
 
-    tray = None
-    use_tray = config.tray.enabled and not args.no_tray and not os.environ.get(
-        "AI_MEMORY_LAN_SYNC_NO_TRAY"
-    )
-    if use_tray:
-        try:
-            tray = StatusNotifierTray(
-                icon_path=icon_path(),
-                tooltip=config.tray.tooltip,
-                on_sync=lambda: threading.Thread(
-                    target=engine.sync_once, name="manual-sync", daemon=True
-                ).start(),
-                on_quit=handle_stop,
-                status_text=lambda: engine.last_stats.summary(),
-            )
-            tray.start()
-            log.info("tray iniciado com ícone %s", icon_path())
-        except Exception:  # noqa: BLE001
-            log.exception("falha ao iniciar tray — continuando só com sync")
-            tray = None
-
     log.info(
-        "sync a cada %ss | remoto=%s | local=%s",
-        config.sync.interval_seconds,
-        config.remote.base_url,
-        config.local.base_url,
+        "sync headless a cada %ss | remoto=%s | local=%s",
+        engine.config.sync.interval_seconds,
+        engine.config.remote.base_url,
+        engine.config.local.base_url,
     )
-
-    # primeira sync imediata
     engine.sync_once()
-    if tray is not None:
-        tray.update_tooltip(config.tray.tooltip)
-
-    while not stop.wait(config.sync.interval_seconds):
-        # recarrega config a cada ciclo (permite mudar IP sem reiniciar)
+    while not stop.wait(engine.config.sync.interval_seconds):
         try:
-            config = load_config(args.config)
-            engine.reload(config)
+            engine.reload(load_config(args.config))
         except Exception as exc:  # noqa: BLE001
             log.warning("não foi possível recarregar config: %s", exc)
         engine.sync_once()
-        if tray is not None:
-            tray.update_tooltip(config.tray.tooltip)
+    return 0
 
-    if tray is not None:
-        tray.stop()
+
+def _run_with_ui(engine: SyncEngine, args, *, use_gui: bool, use_tray: bool) -> int:
+    import gi
+
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import GLib, Gtk
+
+    import dbus.mainloop.glib
+
+    dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+
+    panel = None
+    tray = None
+    sync_source = None
+    icon = icon_path()
+
+    def open_panel() -> None:
+        log.info("tray Activate → abrir painel")
+        if panel is not None:
+            panel.show()
+        else:
+            log.warning("painel gráfico não disponível")
+
+    def do_sync_async() -> None:
+        def worker() -> None:
+            stats = engine.sync_once()
+            if panel is not None:
+                GLib.idle_add(panel.refresh_status, stats)
+            if tray is not None:
+                GLib.idle_add(tray.update_tooltip, engine.config.tray.tooltip)
+
+        threading.Thread(target=worker, name="bg-sync", daemon=True).start()
+
+    def quit_app(*_a) -> None:
+        log.info("encerrando…")
+        Gtk.main_quit()
+
+    signal.signal(signal.SIGINT, quit_app)
+    signal.signal(signal.SIGTERM, quit_app)
+
+    if use_gui:
+        from .gui import SyncPanel
+
+        panel = SyncPanel(
+            engine=engine,
+            icon_file=icon,
+            on_quit=quit_app,
+            config_path_hint=engine.config.path,
+        )
+        engine.on_stats = lambda stats: GLib.idle_add(panel.refresh_status, stats)
+
+    if use_tray:
+        from .tray_sni import StatusNotifierTray
+
+        tray = StatusNotifierTray(
+            icon_path=icon,
+            tooltip=engine.config.tray.tooltip,
+            on_activate=open_panel if panel else do_sync_async,
+            on_sync=lambda: panel.start_sync() if panel else do_sync_async(),
+            on_quit=quit_app,
+            status_text=lambda: engine.last_stats.summary(),
+        )
+        if not tray.attach():
+            tray = None
+        else:
+            log.info("tray iniciado com ícone %s", icon)
+
+    def schedule_sync() -> None:
+        nonlocal sync_source
+
+        def tick() -> bool:
+            # recarrega config do disco (salvo pelo painel)
+            try:
+                engine.reload(load_config(args.config))
+            except Exception as exc:  # noqa: BLE001
+                log.warning("não foi possível recarregar config: %s", exc)
+            do_sync_async()
+            # reprograma com intervalo atual
+            schedule_sync()
+            return False
+
+        if sync_source is not None:
+            GLib.source_remove(sync_source)
+        interval_ms = max(5, engine.config.sync.interval_seconds) * 1000
+        sync_source = GLib.timeout_add(interval_ms, tick)
+
+    log.info(
+        "sync a cada %ss | remoto=%s | local=%s",
+        engine.config.sync.interval_seconds,
+        engine.config.remote.base_url,
+        engine.config.local.base_url,
+    )
+
+    # primeira sync + agenda
+    do_sync_async()
+    schedule_sync()
+
+    if args.show and panel is not None:
+        panel.show()
+
+    Gtk.main()
     return 0

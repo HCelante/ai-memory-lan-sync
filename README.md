@@ -60,12 +60,19 @@ Isso recria o container em `0.0.0.0:49374` e atualiza `AI_MEMORY_ALLOWED_HOSTS`.
 ./.venv/bin/python -m ai_memory_lan_sync
 ```
 
-## Tray
+## Interface gráfica + Tray
 
 Com o serviço ativo, o ícone do polvo fica no system tray.
 
-- Clique: sincroniza agora
-- Menu: status / sincronizar / sair
+- **Clique no ícone:** abre o painel (IP/porta, intervalo, sync, teste de conexão)
+- Menu: abrir painel / sincronizar / sair
+- Fechar a janela só esconde o painel — o serviço continua no tray
+
+Abrir o painel na inicialização:
+
+```bash
+./.venv/bin/python -m ai_memory_lan_sync --show
+```
 
 Se o ícone não aparecer no COSMIC/GNOME, confirme suporte a StatusNotifier / AppIndicator.
 

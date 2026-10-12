@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import os
-import threading
 from pathlib import Path
 from typing import Callable
 
@@ -20,54 +19,38 @@ def load_icon_argb(path: Path, size: int = 64) -> tuple[int, int, bytes]:
 
 
 class StatusNotifierTray:
-    """Tray icon via freedesktop StatusNotifierItem (funciona no COSMIC/Pop!_OS)."""
+    """Tray icon via freedesktop StatusNotifierItem (COSMIC/Pop!_OS)."""
 
     def __init__(
         self,
         *,
         icon_path: Path,
         tooltip: str,
+        on_activate: Callable[[], None],
         on_sync: Callable[[], None],
         on_quit: Callable[[], None],
         status_text: Callable[[], str],
     ) -> None:
         self.icon_path = icon_path
         self.tooltip = tooltip
+        self.on_activate = on_activate
         self.on_sync = on_sync
         self.on_quit = on_quit
         self.status_text = status_text
         self._bus = None
-        self._loop = None
         self._item = None
         self._menu = None
-        self._thread: threading.Thread | None = None
+        self._name = None
 
-    def start(self) -> None:
-        self._thread = threading.Thread(target=self._run, name="sni-tray", daemon=True)
-        self._thread.start()
-
-    def stop(self) -> None:
-        if self._loop is not None:
-            self._loop.quit()
-
-    def update_tooltip(self, text: str) -> None:
-        self.tooltip = text
-        if self._item is not None:
-            try:
-                self._item.ToolTip = ("", [], self.tooltip, self.status_text())
-                self._item.NewToolTip()
-            except Exception:  # noqa: BLE001
-                log.debug("tooltip update failed", exc_info=True)
-
-    def _run(self) -> None:
+    def attach(self) -> bool:
+        """Registra o tray no session bus (usa o GLib main loop já ativo)."""
         try:
             import dbus
             import dbus.mainloop.glib
             import dbus.service
-            from gi.repository import GLib
         except Exception as exc:  # noqa: BLE001
             log.error("dependências do tray ausentes (python3-dbus/python3-gi): %s", exc)
-            return
+            return False
 
         dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
         bus = dbus.SessionBus()
@@ -83,7 +66,7 @@ class StatusNotifierTray:
         item_cls = _make_item_class(dbus)
         menu_cls = _make_menu_class(dbus)
 
-        name = dbus.service.BusName(bus_name, bus)
+        self._name = dbus.service.BusName(bus_name, bus)
         self._item = item_cls(
             bus,
             obj_path,
@@ -91,16 +74,16 @@ class StatusNotifierTray:
             tooltip_title=self.tooltip,
             tooltip_body=self.status_text(),
             menu_path=menu_path,
-            on_activate=self.on_sync,
+            on_activate=self.on_activate,
         )
         self._menu = menu_cls(
             bus,
             menu_path,
+            on_open=self.on_activate,
             on_sync=self.on_sync,
             on_quit=self.on_quit,
             status_text=self.status_text,
         )
-        self._name = name
 
         try:
             watcher = bus.get_object(
@@ -115,9 +98,18 @@ class StatusNotifierTray:
                 "O sync continua; ícone pode não aparecer até o desktop expor tray.",
                 exc,
             )
+        return True
 
-        self._loop = GLib.MainLoop()
-        self._loop.run()
+    def update_tooltip(self, text: str) -> None:
+        self.tooltip = text
+        if self._item is not None:
+            try:
+                self._item.Title = text
+                self._item.ToolTip = ("", [], self.tooltip, self.status_text())
+                self._item.NewToolTip()
+                self._item.NewTitle()
+            except Exception:  # noqa: BLE001
+                log.debug("tooltip update failed", exc_info=True)
 
 
 def _make_item_class(dbus_mod):
@@ -163,10 +155,12 @@ def _make_item_class(dbus_mod):
 
         @dbus.service.method(IFACE, in_signature="ii", out_signature="")
         def Activate(self, _x, _y):
+            log.info("StatusNotifierItem.Activate")
             self._on_activate()
 
         @dbus.service.method(IFACE, in_signature="ii", out_signature="")
         def SecondaryActivate(self, _x, _y):
+            log.info("StatusNotifierItem.SecondaryActivate")
             self._on_activate()
 
         @dbus.service.method(IFACE, in_signature="is", out_signature="")
@@ -252,8 +246,9 @@ def _make_menu_class(dbus_mod):
     class DbusMenu(dbus.service.Object):
         IFACE = "com.canonical.dbusmenu"
 
-        def __init__(self, bus, path, *, on_sync, on_quit, status_text):
+        def __init__(self, bus, path, *, on_open, on_sync, on_quit, status_text):
             super().__init__(bus, path)
+            self._on_open = on_open
             self._on_sync = on_sync
             self._on_quit = on_quit
             self._status_text = status_text
@@ -261,15 +256,16 @@ def _make_menu_class(dbus_mod):
 
         def _layout(self):
             status = self._status_text()
-            # id, props, children
             root = (
                 0,
                 {"children-display": "submenu"},
                 [
                     (1, {"label": f"Status: {status}", "enabled": False}, []),
                     (2, {"type": "separator"}, []),
-                    (3, {"label": "Sincronizar agora"}, []),
-                    (4, {"label": "Sair"}, []),
+                    (3, {"label": "Abrir painel"}, []),
+                    (4, {"label": "Sincronizar agora"}, []),
+                    (5, {"type": "separator"}, []),
+                    (6, {"label": "Sair"}, []),
                 ],
             )
             return self._revision, root
@@ -302,9 +298,12 @@ def _make_menu_class(dbus_mod):
         def Event(self, id_, event_id, _data, _timestamp):
             if str(event_id) != "clicked":
                 return
-            if int(id_) == 3:
+            iid = int(id_)
+            if iid == 3:
+                self._on_open()
+            elif iid == 4:
                 self._on_sync()
-            elif int(id_) == 4:
+            elif iid == 6:
                 self._on_quit()
 
         @dbus.service.method(IFACE, in_signature="a(isvu)", out_signature="ai")
