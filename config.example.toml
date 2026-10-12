@@ -1,0 +1,27 @@
+# Copie para ~/.config/ai-memory-lan-sync/config.toml
+# ou para ./config.toml na pasta do projeto.
+
+[remote]
+# IP da máquina remota que expõe o ai-memory na LAN
+host = "192.168.18.10"
+port = 49374
+# Token opcional (Bearer) se o remoto exigir autenticação
+# auth_token = ""
+
+[local]
+# Instância local do ai-memory (geralmente loopback)
+base_url = "http://127.0.0.1:49374"
+# auth_token = ""
+
+[sync]
+# Intervalo em segundos (padrão: 60)
+interval_seconds = 60
+# Se true, também atualiza páginas locais mais antigas que as remotas
+# (padrão: false — só copia o que NÃO existe localmente)
+overwrite_older = false
+# Timeout HTTP por requisição
+timeout_seconds = 30
+
+[tray]
+enabled = true
+tooltip = "AI Memory LAN Sync"

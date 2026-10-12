@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-memory-lan-sync"
+version = "1.0.0"
+description = "Sincroniza páginas não sobrepostas do AI Memory remoto para o local (LAN)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "pillow>=10.0.0",
+  "tomli-w>=1.0.0",
+]
+
+[project.scripts]
+ai-memory-lan-sync = "ai_memory_lan_sync.app:run"
+
+[tool.setuptools.packages.find]
+where = ["src"]

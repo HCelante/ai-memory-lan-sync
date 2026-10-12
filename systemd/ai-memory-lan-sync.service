@@ -1,0 +1,16 @@
+[Unit]
+Description=AI Memory LAN Sync (pull remoto → local sem sobrescrever)
+After=network-online.target graphical-session.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/Documentos/ai-memory-lan-sync/.venv/bin/python -m ai_memory_lan_sync
+WorkingDirectory=%h/Documentos/ai-memory-lan-sync
+Environment=PYTHONPATH=%h/Documentos/ai-memory-lan-sync/src
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

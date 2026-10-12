@@ -1,0 +1,5 @@
+pillow>=10.0.0
+tomli-w>=1.0.0
+# Tray no Linux usa dbus + gi do sistema (python3-dbus, python3-gi).
+# Opcional para fallback: pystray (precisa gir1.2-ayatanaappindicator3-0.1)
+# pystray>=0.19.5
