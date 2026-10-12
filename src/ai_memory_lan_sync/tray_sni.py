@@ -298,17 +298,22 @@ def _make_menu_class(dbus_mod):
                     return props[property_name]
             return ""
 
-        @dbus.service.method(IFACE, in_signature="id", out_signature="")
+        @dbus.service.method(IFACE, in_signature="isvu", out_signature="")
         def Event(self, id_, event_id, _data, _timestamp):
-            if event_id != "clicked":
+            if str(event_id) != "clicked":
                 return
             if int(id_) == 3:
                 self._on_sync()
             elif int(id_) == 4:
                 self._on_quit()
 
-        @dbus.service.method(IFACE, in_signature="ai", out_signature="ai")
+        @dbus.service.method(IFACE, in_signature="a(isvu)", out_signature="ai")
         def EventGroup(self, events):
+            for ev in events:
+                try:
+                    self.Event(ev[0], ev[1], ev[2], ev[3])
+                except Exception:  # noqa: BLE001
+                    log.debug("EventGroup item failed", exc_info=True)
             return []
 
         @dbus.service.method(IFACE, in_signature="i", out_signature="b")
