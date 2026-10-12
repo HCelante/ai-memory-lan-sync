@@ -330,10 +330,8 @@ def _make_menu_class(dbus_mod):
         def LayoutUpdated(self, revision, parent):
             pass
 
-        @dbus.service.signal(IFACE, signature="uia{sv}")
-        def ItemsPropertiesUpdated(
-            self, _updated_props, _removed_props
-        ):  # signature simplified
+        @dbus.service.signal(IFACE, signature="a(ia{sv})a(ias)")
+        def ItemsPropertiesUpdated(self, updated_props, removed_props):
             pass
 
         @dbus.service.method(
